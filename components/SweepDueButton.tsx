@@ -19,6 +19,7 @@ import {
   type SweepBatchOutcome,
   type SweepSummary,
 } from "@/lib/sweep";
+import { useOnlineStatus } from "@/lib/useOnlineStatus";
 
 interface CompletedSweep extends SweepSummary {
   submittedIds: number[];
@@ -30,11 +31,8 @@ export function SweepDueButton({
   initialDueGrantIds?: number[];
 }) {
   const { address, isFreighterInstalled, connect, connecting } = useWallet();
+  const online = useOnlineStatus();
   const [dueIds, setDueIds] = useState<number[]>(initialDueGrantIds);
-
-  if (isFreighterInstalled === false) {
-    return <FreighterEmptyState />;
-  }
   const [progress, setProgress] = useState<string | null>(null);
   const [summary, setSummary] = useState<CompletedSweep | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -96,6 +94,10 @@ export function SweepDueButton({
     }
   }
 
+  if (isFreighterInstalled === false) {
+    return <FreighterEmptyState />;
+  }
+
   const busy = progress !== null;
   const count = dueIds.length;
   const batchesCount = Math.ceil(count / MAX_SWEEP_BATCH);
@@ -106,7 +108,7 @@ export function SweepDueButton({
         <button
           type="button"
           onClick={handleSweep}
-          disabled={!address || count === 0 || busy}
+          disabled={!address || count === 0 || busy || !online}
           className="rounded-md bg-sky-600 px-3 py-1.5 text-xs font-medium text-white transition hover:bg-sky-500 disabled:opacity-40"
         >
           {busy ? progress : `Release all due (${count})`}
@@ -123,7 +125,13 @@ export function SweepDueButton({
           </button>
         )}
 
-        {count > MAX_SWEEP_BATCH && (
+        {!online && (
+        <span className="text-xs text-amber-300">
+          Offline — settlement is disabled until connectivity returns.
+        </span>
+      )}
+
+      {count > MAX_SWEEP_BATCH && (
           <span className="text-xs text-neutral-400">
             Batched in {batchesCount} transactions of up to {MAX_SWEEP_BATCH}
           </span>
