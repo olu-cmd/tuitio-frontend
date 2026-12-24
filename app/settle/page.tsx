@@ -1,29 +1,31 @@
-import { useState } from "react";
 import { api } from "@/lib/api";
-import { DueTerm } from "@/lib/api";
-import { formatTimestamp, shortAddress } from "@/lib/format";
-import { formatTokenAmount, getTokenMetadata } from "@/lib/token";
-import { SettlementQueue } from "@/components/SettlementQueue";
 import Link from "next/link";
+import { SettlementQueue } from "@/components/SettlementQueue";
 
 export const dynamic = "force-dynamic";
 
-export default async function SettlePage() {
-  // Fetch the settlement queue from the backend.
-  // The backend evaluates eligibility (active grant, current term attested,
-  // dispute window elapsed, institution still verified) against the indexed
-  // read model, so this is a single request rather than fetching every grant
-  // and its terms individually.
+const PAGE_SIZE = 20;
+
+export default async function SettlePage({
+  searchParams,
+}: {
+  searchParams: Promise<{ page?: string }>;
+}) {
+  // Fetch the settlement queue from the backend. The backend evaluates
+  // eligibility (active grant, current term attested, dispute window elapsed,
+  // institution still verified) against the indexed read model, so this is a
+  // single request rather than fetching every grant and its terms.
   const due = await api.dueGrants().catch(() => []);
 
-  // Pagination state.
-  const [page, setPage] = useState(1);
-  const pageSize = 20;
+  // Pagination is driven by the ?page= query param so this stays a server
+  // component (no client state): the links below navigate between pages.
+  const { page: pageParam } = await searchParams;
+  const totalPages = Math.max(1, Math.ceil(due.length / PAGE_SIZE));
+  const page = Math.min(totalPages, Math.max(1, Number(pageParam) || 1));
+  const pagedDue = due.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
 
-  const pagedDue = due.slice((page - 1) * pageSize, page * pageSize);
-
-  // Filter: optionally filter by grant status shown in the grant link.
-  const [statusFilter, setStatusFilter] = useState<string | null>(null);
+  const linkClass =
+    "rounded-md bg-neutral-800 px-3 py-1.5 text-xs font-medium text-neutral-200 transition hover:bg-neutral-700";
 
   return (
     <div className="space-y-6">
@@ -36,55 +38,24 @@ export default async function SettlePage() {
         </p>
       </section>
 
-      <section className="space-y-4">
-        {/* Pagination controls */}
-        {due.length > 0 && (
-          <div className="flex flex-col sm:flex-row gap-2 items-center">
-            <span className="text-sm text-neutral-500">
-              Showing{" "}
-              {pagedDue.length} of {due.length} {"terms due"}.
-            </span>
-
-            {page > 1 && (
-              <button
-                onClick={() => setPage(page - 1)}
-                className="rounded-md bg-neutral-800 px-3 py-1.5 text-xs font-medium text-neutral-200 hover:bg-neutral-700 disabled:opacity-40"
-              >
-                Previous
-              </button>
-            )}
-
-            {due.length > pageSize && (
-              <button
-                onClick={() => setPage(page + 1)}
-                className="rounded-md bg-neutral-800 px-3 py-1.5 text-xs font-medium text-neutral-200 hover:bg-neutral-700 disabled:opacity-40"
-              >
-                Next
-              </button>
-            )}
-          </div>
-        )}
-
-        {/* Status filter */}
-        {due.length > 0 && (
-          <div className="mt-4">
-            <label className="text-sm text-neutral-500">
-              Filter by grant status:
-              <select
-                value={statusFilter ?? "all"}
-                onChange={(e) => setStatusFilter(e.target.value === "all" ? null : e.target.value)}
-                className="mt-1 rounded-md border border-neutral-700 bg-neutral-900 px-3 py-2 text-sm focus:border-neutral-500 focus:outline-none"
-              >
-                <option value="all">All</option>
-                <option value="active">Active</option>
-                <option value="cancelled">Cancelled</option>
-                <option value="disputed">Disputed</option>
-                <option value="refunded">Refunded</option>
-              </select>
-            </label>
-          </div>
-        )}
-      </section>
+      {due.length > PAGE_SIZE && (
+        <div className="flex flex-col items-center gap-2 sm:flex-row">
+          <span className="text-sm text-neutral-500">
+            Showing {pagedDue.length} of {due.length} terms due · page {page} of{" "}
+            {totalPages}
+          </span>
+          {page > 1 && (
+            <Link href={`/settle?page=${page - 1}`} className={linkClass}>
+              Previous
+            </Link>
+          )}
+          {page < totalPages && (
+            <Link href={`/settle?page=${page + 1}`} className={linkClass}>
+              Next
+            </Link>
+          )}
+        </div>
+      )}
 
       <SettlementQueue due={pagedDue} />
 
